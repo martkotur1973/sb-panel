@@ -4,7 +4,7 @@
 
 · [Русский](README.md)
 
-Monitoring and control panel for a **sing-box** VPN server.
+Monitoring and control panel for a **sing-box** server.
 
 Installs on Ubuntu/Debian. Parameters are collected by `install.sh` (or via `SBM_*` env vars).
 
@@ -14,7 +14,7 @@ Installs on Ubuntu/Debian. Parameters are collected by `install.sh` (or via `SBM
 
 ## Screenshots
 
-| Overview | VPN users | Settings |
+| Overview | Users | Settings |
 |---|---|---|
 | ![Overview](docs/screenshots/overview.jpg) | ![Users](docs/screenshots/users.jpg) | ![Settings](docs/screenshots/settings.jpg) |
 
@@ -22,7 +22,7 @@ Installs on Ubuntu/Debian. Parameters are collected by `install.sh` (or via `SBM
 
 - Overview: services, outbounds (clash_api), system, issues, traffic and IPs
 - Control: restart / update sing-box and Linux, upload and restore config
-- VPN users: create, block, connection links
+- Users: create, block, connection links
 - Panel accounts from sing-box users (start password set at install)
 - Optional nginx domain and Telegram notifications
 - UI languages: Russian / English (switcher in the header)
@@ -95,7 +95,7 @@ sudo \
   SBM_ADMIN_PASS='long-admin-password' \
   SBM_START_PASSWORD='user-start-password' \
   SBM_SINGBOX_CONFIG=/etc/sing-box/config.json \
-  SBM_LINKS_HOST=vpn.example.com \
+  SBM_LINKS_HOST=sb.example.com \
   bash install.sh --yes
 ```
 
