@@ -1,0 +1,22 @@
+{
+  "listen": "127.0.0.1:8888",
+  "base_path": "/panel",
+  "domain": "",
+  "nginx_managed": true,
+  "title": "sing-box",
+  "start_password": "",
+  "services": ["nginx", "sing-box"],
+  "intervals": {"services": 60, "clash": 180, "info": 600, "apt_hours": 6, "latest_hours": 6},
+  "singbox_config": "/etc/sing-box/config.json",
+  "singbox_service": "sing-box",
+  "precheck_cmd": "sing-box check -c {config}",
+  "disk_limit": 90,
+  "clash": {"url": "", "secret": "", "test_url": "https://www.gstatic.com/generate_204", "timeout_ms": 5000, "fail_threshold": 2, "monitor": null},
+  "traffic": {"url": "http://127.0.0.1:9550/api/users", "token": "", "direction": "up", "cache_sec": 30},
+  "managed_inbounds": [],
+  "links": {"host": "", "port": 443},
+  "backup": {"dir": "/root/sing-box-backup", "keep": 30},
+  "telegram": {"enabled": false, "token": "", "chat_id": "", "thread_id": "", "api": "https://api.telegram.org",
+               "events": {"problem": true, "resolved": true, "update": true, "action": true, "login": false}},
+  "session_hours": 12
+}

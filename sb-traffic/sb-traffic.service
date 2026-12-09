@@ -1,0 +1,25 @@
+[Unit]
+Description=sb-traffic — учёт трафика пользователей sing-box
+After=network.target sing-box.service
+Wants=sing-box.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=sb-traffic
+Environment=SBT_API=127.0.0.1:9091
+Environment=SBT_LISTEN=127.0.0.1:9550
+Environment=SBT_DB=/var/lib/sb-traffic/traffic.db
+# границы суток/недели/месяца/года считаются в этом часовом поясе
+Environment=TZ=Europe/Moscow
+# адрес и secret сервиса api из конфига sing-box (файл: SBT_API=..., SBT_SECRET=...)
+EnvironmentFile=-/etc/sb-traffic.env
+ExecStart=/opt/sb-traffic/venv/bin/python /opt/sb-traffic/sb_traffic.py serve
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

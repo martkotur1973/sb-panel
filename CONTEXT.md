@@ -1,0 +1,22 @@
+# sb-panel 1.0.1 — контекст для сопровождения
+
+· [English](CONTEXT.en.md)
+
+Универсальная панель мониторинга/управления sing-box (+ nginx в режиме nginx). Один Python-файл + static + компонент sb-traffic.
+
+## Архитектура
+
+- Служба systemd `sb-panel` → `python3 /opt/sb-panel/sb_panel.py serve` (root; listen зависит от режима доступа).
+- Настройки: `/etc/sb-panel/config.json`. Состояние: `/var/lib/sb-panel`. Язык UI: `/etc/sb-panel/ui_lang`.
+- Проверки: systemd, clash_api, диск, `sing-box check`, версия с GitHub, apt, sb-traffic.
+- Действия (Jobs, по одному): restart, sb_update, os_update, refresh, upload, restore, user_*, domain.
+- Пользователи VPN правятся в тексте конфига с сохранением комментариев; блокировка — `#sbm-blocked#`.
+- nginx: при `nginx_managed` — set-domain / snippets / zone limit_req; иначе nginx-refresh.
+
+## Зависимости
+
+См. README.md и INSTALL.md. Панель — только stdlib; sb-traffic — venv с grpcio/protobuf и API sing-box 1.14+.
+
+## Версии
+
+Правило: любое исправление кода — новый номер `VERSION` в `sb_panel.py`, правка CHANGELOG/INSTALL/README и имени релиза.

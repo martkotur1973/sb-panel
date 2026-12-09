@@ -1,0 +1,26 @@
+[Unit]
+Description=sb-panel 1.0.1 — панель мониторинга и управления сервером (sing-box, nginx)
+After=network-online.target sing-box.service sb-traffic.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=SBM_CONFIG=/etc/sb-panel/config.json
+Environment=SBM_STATE=/var/lib/sb-panel
+Environment=SBM_PRODUCT=sb-panel
+# часовой пояс для времени в журнале и в именах копий конфига (install.sh подставляет выбранный)
+Environment=TZ=UTC
+ExecStart=/usr/bin/python3 /opt/sb-panel/sb_panel.py serve
+Restart=always
+RestartSec=5
+# root и без ProtectSystem=strict: панель меняет конфиг sing-box, обновляет пакеты (dpkg),
+# запускает обновление Linux (systemd-run), пишет копии конфига и правки nginx.
+# Наружу не слушает — только 127.0.0.1 (или 0.0.0.0 в автономном режиме).
+UMask=0022
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
