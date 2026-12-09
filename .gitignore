@@ -17,3 +17,9 @@ _shot/
 *.tgz
 .idea/
 .vscode/
+*.log
+*.db
+*.sqlite*
+config.json
+*.pem
+*.key

@@ -2,13 +2,20 @@
 
 · [Русский](CHANGELOG.md)
 
+## 1.0.2
+
+- `install.sh` / `install-remote.sh`: prompts (including the start password) are read from `/dev/tty`, so installing via `curl … | sudo bash` no longer loops on “password cannot be empty”. If there is no terminal and `SBM_START_PASSWORD` is not set, it exits with a clear error.
+- Removed the unused admin marker password from the code; `init` and settings no longer check for it.
+- `.gitignore`: added `*.log`, `*.db`, `*.sqlite*`, `config.json`, `*.pem`, `*.key`.
+- README: the install command points to `v1.0.2`; added a note about `SBM_START_PASSWORD`.
+
 ## 1.0.1
 
 - `init` reads required `SBM_START_PASSWORD` — install no longer fails validation.
-- `serve` no longer auto-creates a config with the `dehttp` marker password; missing config exits with guidance to run `init`.
+- `serve` no longer auto-creates a config with the default marker password; missing config exits with guidance to run `init`.
 - CSP: removed inline i18n bootstrap; `app.js` loads `static/i18n.json` (works with `script-src 'self'`).
 - TZ written into the unit file only if it matches a safe IANA-like pattern.
-- Settings screenshot no longer shows `dehttp`; `config.dist.json` keys completed.
+- Settings screenshot no longer shows the default password; `config.dist.json` keys completed.
 
 ## 1.0
 

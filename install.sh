@@ -4,6 +4,11 @@
 # Все параметры запрашиваются интерактивно (или через переменные окружения SBM_* / флаги).
 # Повторный запуск при уже установленной панели → update.sh (настройки сохраняются).
 set -euo pipefail
+# Терминал для вопросов: при `curl ... | sudo bash` stdin — это pipe со скриптом,
+# поэтому читаем из /dev/tty, если он доступен.
+TTY_OK=0
+if (exec </dev/tty) 2>/dev/null; then TTY_OK=1; fi
+have_tty() { [ "$TTY_OK" = 1 ]; }
 trap 'echo "!! установка остановлена: строка $LINENO, команда: $BASH_COMMAND (код $?)"' ERR
 cd "$(dirname "$0")"
 
@@ -29,14 +34,14 @@ case "$(echo "${UI_LANG:-}" | tr '[:upper:]' '[:lower:]')" in
   en|english) UI_LANG=en ;;
   ru|russian|рус*) UI_LANG=ru ;;
   *)
-    if [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]; then
+    if [ "$NONINTERACTIVE" = 1 ] || ! have_tty; then
       UI_LANG=en
     else
       echo
       echo "Language / Язык:"
       echo "  1) Русский"
       echo "  2) English"
-      read -r -p "Select / Выберите [1/2]: " _lsel || true
+      read -r -p "Select / Выберите [1/2]: " _lsel </dev/tty || true
       case "$(echo "${_lsel:-1}" | tr '[:upper:]' '[:lower:]')" in
         2|en|e|english) UI_LANG=en ;;
         *) UI_LANG=ru ;;
@@ -63,14 +68,14 @@ ask() {
   if [ -n "${!_var:-}" ]; then
     return 0
   fi
-  if [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]; then
+  if [ "$NONINTERACTIVE" = 1 ] || ! have_tty; then
     printf -v "$_var" '%s' "$_def"
     return 0
   fi
   if [ -n "$_def" ]; then
-    read -r -p "$_q [$_def]: " _ans || true
+    read -r -p "$_q [$_def]: " _ans </dev/tty || true
   else
-    read -r -p "$_q: " _ans || true
+    read -r -p "$_q: " _ans </dev/tty || true
   fi
   printf -v "$_var" '%s' "${_ans:-$_def}"
 }
@@ -80,12 +85,12 @@ ask_secret() {
   if [ -n "${!_var:-}" ]; then
     return 0
   fi
-  if [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]; then
+  if [ "$NONINTERACTIVE" = 1 ] || ! have_tty; then
     printf -v "$_var" '%s' ""
     return 0
   fi
-  read -r -s -p "$(L "$_q (пусто — сгенерировать): " "$_q (empty — generate): ")" _ans || true
-  echo
+  read -r -s -p "$(L "$_q (пусто — сгенерировать): " "$_q (empty — generate): ")" _ans </dev/tty || true
+  echo >/dev/tty
   printf -v "$_var" '%s' "$_ans"
 }
 
@@ -95,11 +100,11 @@ yesno() {
     return 0
   fi
   case "$_def" in y|Y|yes) _dlabel="Y/n";; *) _dlabel="y/N"; _def=n;; esac
-  if [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]; then
+  if [ "$NONINTERACTIVE" = 1 ] || ! have_tty; then
     printf -v "$_var" '%s' "$_def"
     return 0
   fi
-  read -r -p "$_q [$_dlabel]: " _ans || true
+  read -r -p "$_q [$_dlabel]: " _ans </dev/tty || true
   _ans=$(echo "${_ans:-$_def}" | tr '[:upper:]' '[:lower:]')
   case "$_ans" in y|yes|1|true|on) printf -v "$_var" '%s' "y";; *) printf -v "$_var" '%s' "n";; esac
 }
@@ -182,9 +187,16 @@ ask TITLE "$(L "Заголовок панели (в интерфейсе и Tele
 ask ADMIN_LOGIN "$(L "Логин администратора" "Administrator login")" "admin"
 ask_secret ADMIN_PASS "$(L "Пароль администратора (≥8 символов)" "Administrator password (≥8 characters)")"
 START_PASSWORD="${SBM_START_PASSWORD:-}"
+# Нет переменной и нет терминала → понятная ошибка вместо бесконечного цикла «пароль не может быть пустым».
+if [ -z "$START_PASSWORD" ] && { [ "$NONINTERACTIVE" = 1 ] || ! have_tty; }; then
+  echo "!! $(L "стартовый пароль не задан, а терминала для ввода нет. Задайте SBM_START_PASSWORD, например:" "start password is not set and there is no terminal to ask for it. Set SBM_START_PASSWORD, for example:")"
+  echo "   curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.2/install-remote.sh | sudo SBM_START_PASSWORD='<пароль ≥6>' bash"
+  echo "   $(L "или запустите установку из распакованной папки: sudo bash install.sh" "or run the installer from the unpacked folder: sudo bash install.sh")"
+  exit 1
+fi
 while true; do
   ask_secret START_PASSWORD "$(L "Стартовый пароль пользователей панели (≥6; для новых учёток из sing-box)" "Start password for panel users (≥6; new accounts from sing-box)")"
-  if [ -z "$START_PASSWORD" ] && [ "$NONINTERACTIVE" = 1 ]; then
+  if [ -z "$START_PASSWORD" ] && { [ "$NONINTERACTIVE" = 1 ] || ! have_tty; }; then
     echo "!! $(L "задайте SBM_START_PASSWORD" "set SBM_START_PASSWORD")"; exit 1
   fi
   if [ -z "$START_PASSWORD" ]; then
@@ -214,14 +226,14 @@ if [ -z "$ACCESS_MODE" ]; then
       0.0.0.0:*|\[::\]:*) ACCESS_MODE=standalone ;;
       *) ACCESS_MODE=nginx ;;
     esac
-  elif [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]; then
+  elif [ "$NONINTERACTIVE" = 1 ] || ! have_tty; then
     ACCESS_MODE=nginx
   else
     echo
     echo "$(L "Режим доступа к панели:" "Panel access mode:")"
     echo "  1) nginx     — 127.0.0.1, HTTPS via nginx (VPS)"
     echo "  2) $(L "автономно" "standalone") — 0.0.0.0:port, no nginx"
-    read -r -p "$(L "Выберите режим [1/2] (Enter — nginx): " "Choose mode [1/2] (Enter — nginx): ")" AM_SEL || true
+    read -r -p "$(L "Выберите режим [1/2] (Enter — nginx): " "Choose mode [1/2] (Enter — nginx): ")" AM_SEL </dev/tty || true
     case "$(echo "${AM_SEL:-1}" | tr '[:upper:]' '[:lower:]')" in
       2|standalone|direct|auto|автоном*) ACCESS_MODE=standalone ;;
       *) ACCESS_MODE=nginx ;;
@@ -304,12 +316,12 @@ fi
 if [ -z "$MANAGED_INBOUNDS" ]; then
   if [ "${#IB_TAGS[@]}" -gt 0 ]; then
     join_ib() { local IFS=,; echo "$*"; }
-    if [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]; then
+    if [ "$NONINTERACTIVE" = 1 ] || ! have_tty; then
       MANAGED_INBOUNDS=$(join_ib "${IB_TAGS[@]}")
       echo "  → выбраны все (${MANAGED_INBOUNDS})"
     else
       echo "  Enter — все; номера через пробел — выбранные; или теги через запятую."
-      read -r -p "Inbound'ы для управления пользователями: " SEL || true
+      read -r -p "Inbound'ы для управления пользователями: " SEL </dev/tty || true
       if [ -z "$SEL" ]; then
         MANAGED_INBOUNDS=$(join_ib "${IB_TAGS[@]}")
       elif echo "$SEL" | grep -qE '^[0-9 ]+$'; then
@@ -366,8 +378,8 @@ echo "  TZ:            $TZ_VAL"
 echo "  telegram:      $TG_ENABLE"
 echo "  start_password: (задан, ${#START_PASSWORD} символов)"
 echo
-if [ "$NONINTERACTIVE" != 1 ] && [ -t 0 ]; then
-  read -r -p "Продолжить установку? [Y/n]: " GO || true
+if [ "$NONINTERACTIVE" != 1 ] && have_tty; then
+  read -r -p "Продолжить установку? [Y/n]: " GO </dev/tty || true
   case "$(echo "${GO:-y}" | tr '[:upper:]' '[:lower:]')" in n|no) echo "Отменено"; exit 1;; esac
 fi
 

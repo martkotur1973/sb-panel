@@ -1,4 +1,4 @@
-# sb-panel 1.0.1
+# sb-panel 1.0.2
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
 
@@ -41,23 +41,29 @@ Installs on Ubuntu/Debian. Parameters are collected by `install.sh` (or via `SBM
 
 ## Install / update / uninstall from GitHub
 
-Repository: [martkotur1973/sb-panel](https://github.com/martkotur1973/sb-panel). Tag: `v1.0.1`.
+Repository: [martkotur1973/sb-panel](https://github.com/martkotur1973/sb-panel). Tag: `v1.0.2`.
 
 ```bash
 # Install (or update if the panel is already installed)
-curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.1/install-remote.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.2/install-remote.sh | sudo bash
+```
+
+The installer asks for the user start password directly on the terminal (via `/dev/tty`), even when run through a pipe. If there is no terminal, you can preset it with the `SBM_START_PASSWORD` variable (at least 6 characters):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.2/install-remote.sh | sudo SBM_START_PASSWORD='user-start-password' bash
 ```
 
 ```bash
 # Update from a fresh clone / unpacked archive
-git clone --branch v1.0.1 --depth 1 https://github.com/martkotur1973/sb-panel.git
+git clone --branch v1.0.2 --depth 1 https://github.com/martkotur1973/sb-panel.git
 cd sb-panel && sudo bash update.sh
 # if the panel is not installed yet — sudo bash install.sh
 ```
 
 ```bash
 # Uninstall
-curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.1/uninstall.sh | sudo bash -s -- --yes
+curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.2/uninstall.sh | sudo bash -s -- --yes
 # or locally on the server:
 # sudo bash /opt/sb-panel/uninstall.sh
 ```
@@ -65,8 +71,8 @@ curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.1/unins
 Release archive:
 
 ```bash
-curl -fsSL -o sb-panel.tgz https://github.com/martkotur1973/sb-panel/archive/refs/tags/v1.0.1.tar.gz
-tar -xzf sb-panel.tgz && cd sb-panel-1.0.1
+curl -fsSL -o sb-panel.tgz https://github.com/martkotur1973/sb-panel/archive/refs/tags/v1.0.2.tar.gz
+tar -xzf sb-panel.tgz && cd sb-panel-1.0.2
 sudo bash install.sh
 ```
 
@@ -144,4 +150,4 @@ You may freely use, study, modify, and redistribute this software under GPL-3.0 
 
 The software is provided **“AS IS”**, without warranty of any kind. **Authors are not liable** for damages or other consequences of use — see sections 15–16 of [LICENSE](LICENSE). Before production use, verify configuration and take backups.
 
-Version: **1.0.1**.
+Version: **1.0.2**.

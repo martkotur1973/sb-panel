@@ -53,7 +53,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 # Универсальная панель для любого сервера с sing-box.
 # Имя продукта — по файлу или SBM_PRODUCT (совместимость со старыми путями sb-monitor сохранена).
 PRODUCT = os.environ.get("SBM_PRODUCT") or ("sb-panel" if os.path.basename(__file__) == "sb_panel.py" else "sb-monitor")
@@ -62,8 +62,6 @@ PANEL_VERSION = VERSION
 CONF_PATH = os.environ.get("SBM_CONFIG") or os.environ.get("SBP_CONFIG") or f"/etc/{PRODUCT}/config.json"
 STATE_DIR = os.environ.get("SBM_STATE", f"/var/lib/{PRODUCT}")
 log = logging.getLogger(PRODUCT)
-
-DEFAULT_LOGINS = {"admin": ("admin", "dehttp")}  # dehttp — только маркер «пароль админа ещё не сменён»
 
 DEFAULTS = {
     "listen": "127.0.0.1:8888",
@@ -172,8 +170,6 @@ def validate_conf(c):
     sp = (c.get("start_password") or "").strip()
     if not sp or len(sp) < MIN_PW["user"]:
         errs.append(f"start_password: не короче {MIN_PW['user']} символов (задайте при установке)")
-    elif sp == DEFAULT_LOGINS["admin"][1]:
-        errs.append("start_password: не используйте пароль-маркер администратора")
     iv = c["intervals"]
     for k, lo, hi in (("services", 10, 86400), ("clash", 10, 86400), ("info", 60, 86400), ("apt_hours", 1, 168),
                       ("latest_hours", 1, 168)):
@@ -233,7 +229,7 @@ class Conf:
     def load(self):
         with open(self.path, encoding="utf-8") as f:
             c = deep_merge(DEFAULTS, json.load(f))
-        # значения, запрещённые с 1.0.4 (аудит А-1, А-2), не роняют службу — сбрасываются к безопасным
+        # значения, запрещённые с 1.0.1 (аудит А-1, А-2), не роняют службу — сбрасываются к безопасным
         if not PRECHECK_RE.match(c.get("precheck_cmd") or ""):
             log.warning("precheck_cmd %r не разрешён — используется %r", c.get("precheck_cmd"), DEFAULTS["precheck_cmd"])
             c["precheck_cmd"] = DEFAULTS["precheck_cmd"]
@@ -270,7 +266,7 @@ class Conf:
 
 def new_conf(admin_login, admin_pw):
     c = copy.deepcopy(DEFAULTS)
-    c["auth"] = {"admin": {"login": admin_login, "hash": hash_pw(admin_pw), "default": admin_pw == DEFAULT_LOGINS["admin"][1]}}
+    c["auth"] = {"admin": {"login": admin_login, "hash": hash_pw(admin_pw), "default": False}}
     return c
 
 
@@ -3097,7 +3093,7 @@ def make_handler(conf, st, sessions, checker, nt):
             if tok and tok != "-" and not re.match(r"^\d{5,12}:[A-Za-z0-9_-]{30,}$", tok):
                 errs.append("Токен бота: вида 123456789:AA… (у @BotFather).")
             apw = (f.get("admin_pw") or [""])[0]
-            if apw and (len(apw) < MIN_PW["admin"] or apw in (DEFAULT_LOGINS["admin"][1], get_start_pw(c))):
+            if apw and (len(apw) < MIN_PW["admin"] or apw == get_start_pw(c)):
                 errs.append(f"Пароль администратора: не короче {MIN_PW['admin']} символов и не пароль по умолчанию.")
             if c["auth"]["admin"].get("default") and not apw:
                 errs.append("Сначала смените пароль администратора: сейчас он по умолчанию (как стартовый пароль пользователей).")
@@ -3128,7 +3124,7 @@ def make_handler(conf, st, sessions, checker, nt):
             c.update(singbox_config=sbc, title=g("title") or DEFAULTS["title"], disk_limit=disk_limit, precheck_cmd=pre)
             sp_new = g("start_password")
             if sp_new:
-                if len(sp_new) < MIN_PW["user"] or sp_new == DEFAULT_LOGINS["admin"][1]:
+                if len(sp_new) < MIN_PW["user"]:
                     self.flash(sess, "bad", f"Стартовый пароль пользователей: не короче {MIN_PW['user']} символов.")
                     return self.redirect("/settings")
                 c["start_password"] = sp_new
@@ -3219,10 +3215,10 @@ def cmd_init():
     # пароли по умолчанию не используются: админ — из SBM_ADMIN_PASS или случайный; стартовый пароль пользователей — обязателен
     apw = env("SBM_ADMIN_PASS") or secrets.token_urlsafe(12)
     spw = (env("SBM_START_PASSWORD") or "").strip()
-    if not spw or len(spw) < MIN_PW["user"] or spw == DEFAULT_LOGINS["admin"][1]:
-        print(f"ошибка: задайте SBM_START_PASSWORD (≥{MIN_PW['user']} символов, не маркер администратора)", file=sys.stderr)
+    if not spw or len(spw) < MIN_PW["user"]:
+        print(f"ошибка: задайте SBM_START_PASSWORD (≥{MIN_PW['user']} символов)", file=sys.stderr)
         return 1
-    c = new_conf(env("SBM_ADMIN_LOGIN", DEFAULT_LOGINS["admin"][0]), apw)
+    c = new_conf(env("SBM_ADMIN_LOGIN", "admin"), apw)
     c["start_password"] = spw
     shown = {"admin": None if env("SBM_ADMIN_PASS") else apw}
     old = "/etc/sb-panel/config.json"
