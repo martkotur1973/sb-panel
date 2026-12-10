@@ -1,4 +1,4 @@
-# sb-panel 1.0.2 constraints
+# sb-panel 1.0.3 constraints
 
 · [Русский](CONSTRAINTS.md)
 

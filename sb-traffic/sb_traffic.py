@@ -768,7 +768,7 @@ def cmd_serve(a):
                      ip_hold=a.ip_hold, ip_gap=a.ip_gap, ip_tick=a.ip_tick)
     coll.start()
     host, _, port = a.listen.rpartition(":")
-    srv = ThreadingHTTPServer((host.strip("[]") or "0.0.0.0", int(port)), make_handler(store, coll, a.token))
+    srv = ThreadingHTTPServer((host.strip("[]") or "0.0.0.0", int(port)), make_handler(store, coll, a.token))  # noqa: S104 — listen из конфига
     log.info("sb-traffic %s · API sing-box: %s · HTTP: http://%s/ · БД: %s · IP: непрерывно ≥ %d с, пропуск ≤ %d с",
              VERSION, a.api, a.listen, a.db, a.ip_hold, a.ip_gap)
 

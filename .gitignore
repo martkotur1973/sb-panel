@@ -23,3 +23,13 @@ _shot/
 config.json
 *.pem
 *.key
+
+# локальные проверки качества (SPEC tooling)
+.basedpyright/
+check.ps1
+check.sh
+ruff.toml
+.shellcheckrc
+pyrightconfig.json
+tooling.project.json
+

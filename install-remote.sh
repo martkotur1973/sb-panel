@@ -1,7 +1,7 @@
 #!/bin/bash
 # Download sb-panel from GitHub and run install.sh / update.sh.
-#   curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.2/install-remote.sh | sudo bash
-# Optional: SB_PANEL_REPO=martkotur1973/sb-panel SB_PANEL_REF=v1.0.2 SBM_LANG=en
+#   curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.3/install-remote.sh | sudo bash
+# Optional: SB_PANEL_REPO=martkotur1973/sb-panel SB_PANEL_REF=v1.0.3 SBM_LANG=en
 set -euo pipefail
 # Терминал для вопросов (при `curl ... | sudo bash` stdin — pipe, а не терминал).
 TTY_OK=0
@@ -27,7 +27,7 @@ case "$(echo "${UI_LANG:-}" | tr '[:upper:]' '[:lower:]')" in
 esac
 
 REPO="${SB_PANEL_REPO:-martkotur1973/sb-panel}"
-REF="${SB_PANEL_REF:-v1.0.2}"
+REF="${SB_PANEL_REF:-v1.0.3}"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 echo "== download github.com/$REPO @$REF"

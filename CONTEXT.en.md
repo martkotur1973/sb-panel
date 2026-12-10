@@ -1,4 +1,4 @@
-# sb-panel 1.0.2 — maintenance context
+# sb-panel 1.0.3 — maintenance context
 
 · [Русский](CONTEXT.md)
 
@@ -16,6 +16,10 @@ Universal monitoring/control panel for sing-box (+ nginx when managed). One Pyth
 ## Dependencies
 
 See README.en.md and INSTALL.en.md. The panel is stdlib-only; sb-traffic uses a venv with grpcio/protobuf and sing-box API 1.14+.
+
+## Quality checks
+
+Locally: `check.ps1` / `check.sh` (ruff E/F/B/S, ShellCheck, basedpyright + baseline, `tests/`). Do not split `sb_panel.py` until tests are expanded (SPEC §5.3).
 
 ## Versions
 

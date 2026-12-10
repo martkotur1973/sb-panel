@@ -1,4 +1,4 @@
-# sb-panel 1.0.2 — контекст для сопровождения
+# sb-panel 1.0.3 — контекст для сопровождения
 
 · [English](CONTEXT.en.md)
 
@@ -16,6 +16,10 @@
 ## Зависимости
 
 См. README.md и INSTALL.md. Панель — только stdlib; sb-traffic — venv с grpcio/protobuf и API sing-box 1.14+.
+
+## Проверки качества
+
+Локально: `check.ps1` / `check.sh` (ruff E/F/B/S, ShellCheck, basedpyright + baseline, `tests/`). Разбиение `sb_panel.py` — только после расширения тестов (SPEC §5.3).
 
 ## Версии
 

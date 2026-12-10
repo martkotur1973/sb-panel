@@ -1,5 +1,5 @@
 [Unit]
-Description=sb-panel 1.0.2 — панель мониторинга и управления сервером (sing-box, nginx)
+Description=sb-panel 1.0.3 — панель мониторинга и управления сервером (sing-box, nginx)
 After=network-online.target sing-box.service sb-traffic.service nginx.service
 Wants=network-online.target
 

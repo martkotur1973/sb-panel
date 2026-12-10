@@ -22,6 +22,7 @@ sb-panel — панель мониторинга и управления VPN-с�
   sb_panel.py set-domain ДОМЕН       — настроить nginx для https://ДОМЕН{base_path}/
   sb_panel.py users                  — перечитать пользователей из конфига sing-box
 """
+from __future__ import annotations
 
 import base64
 import concurrent.futures as cf
@@ -53,7 +54,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 # Универсальная панель для любого сервера с sing-box.
 # Имя продукта — по файлу или SBM_PRODUCT (совместимость со старыми путями sb-monitor сохранена).
 PRODUCT = os.environ.get("SBM_PRODUCT") or ("sb-panel" if os.path.basename(__file__) == "sb_panel.py" else "sb-monitor")
@@ -369,7 +370,8 @@ class JSpan:
                     return {"t": "obj", "s": s, "e": self.i, "items": items}
                 key = self.string()
                 self.ws()
-                assert self.t[self.i] == ":"
+                if self.t[self.i] != ":":
+                    raise ValueError(f"ожидалось ':' в позиции {self.i}")
                 self.i += 1
                 items.append((key, self.value()))
                 self.ws()
@@ -397,7 +399,8 @@ class JSpan:
         return {"t": "lit", "s": s, "e": self.i}
 
     def string(self):
-        assert self.t[self.i] == '"'
+        if self.t[self.i] != '"':
+            raise ValueError(f"ожидалась строка в позиции {self.i}")
         j = self.i + 1
         while self.t[j] != '"':
             j += 2 if self.t[j] == "\\" else 1
@@ -616,7 +619,7 @@ def singbox_clash(sb):
         return "", ""
     host, _, port = ec.rpartition(":")
     host = host.strip("[]")
-    if host in ("", "0.0.0.0", "::"):
+    if host in ("", "0.0.0.0", "::"):  # noqa: S104 — проверка listen, не bind
         host = "127.0.0.1"
     if ":" in host:
         host = f"[{host}]"
@@ -630,9 +633,17 @@ def singbox_clash(sb):
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
+def _require_http_url(url):
+    scheme = urllib.parse.urlsplit(url).scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"URL: только http(s), получено {scheme!r}")
+    return url
+
+
 def http_json(url, token="", timeout=10, body=None):
+    _require_http_url(url)
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, headers={"Accept": "application/json"})
+    req = urllib.request.Request(url, data=data, headers={"Accept": "application/json"})  # noqa: S310 — схема проверена
     if data is not None:
         req.add_header("Content-Type", "application/json")
     if token:
@@ -661,7 +672,7 @@ def http_err(e):
 
 def run(cmd, timeout=60, shell=False, env=None):
     try:
-        r = subprocess.run(cmd, shell=shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
+        r = subprocess.run(cmd, shell=shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,  # noqa: S603 — команды панели/установщика
                            env=dict(os.environ, LC_ALL="C", **(env or {})))
         return r.returncode, r.stdout.decode(errors="replace").strip()
     except subprocess.TimeoutExpired:
@@ -749,8 +760,8 @@ def sysinfo():
         mi = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo") if l.split()[0].rstrip(":") in ("MemTotal", "MemAvailable")}
         r["ram_pct"] = round(100 * (mi["MemTotal"] - mi["MemAvailable"]) / mi["MemTotal"])
         r["ram_mb"] = round(mi["MemTotal"] / 1024)
-    except Exception:
-        pass
+    except Exception as e:
+        log.debug("sysinfo ram/load: %s", e)
     du = shutil.disk_usage("/")
     r["disk"] = {"pct": round(100 * du.used / du.total, 1), "total_gb": round(du.total / 1e9, 1), "free_gb": round(du.free / 1e9, 1)}
     r["reboot"] = os.path.exists("/var/run/reboot-required")
@@ -766,7 +777,8 @@ def tg_find_chats(tg):
     if not tg.get("token"):
         raise RuntimeError("сначала сохраните токен бота")
     url = f"{(tg.get('api') or 'https://api.telegram.org').rstrip('/')}/bot{tg['token']}/getUpdates?limit=100"
-    with urllib.request.urlopen(url, timeout=20) as r:
+    _require_http_url(url)
+    with urllib.request.urlopen(url, timeout=20) as r:  # noqa: S310 — схема проверена
         d = json.load(r)
     chats = {}
     for u in d.get("result") or []:
@@ -798,9 +810,11 @@ class Notifier(threading.Thread):
         body = {"chat_id": tg["chat_id"], "text": text[:4000], "disable_web_page_preview": True}
         if str(tg.get("thread_id") or "").strip():
             body["message_thread_id"] = int(tg["thread_id"])
-        req = urllib.request.Request(f"{(tg.get('api') or 'https://api.telegram.org').rstrip('/')}/bot{tg['token']}/sendMessage",
-                                     data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=20) as r:
+        url = f"{(tg.get('api') or 'https://api.telegram.org').rstrip('/')}/bot{tg['token']}/sendMessage"
+        _require_http_url(url)
+        req = urllib.request.Request(url, data=json.dumps(body).encode(),  # noqa: S310 — схема проверена
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 — схема проверена
             r.read()
 
     def notify(self, event, text):
@@ -871,8 +885,8 @@ class State:
         try:
             d = json.load(open(os.path.join(STATE_DIR, "state.json"), encoding="utf-8"))
             self.apt, self.latest, self.notified = d.get("apt"), d.get("latest"), d.get("notified") or {}
-        except Exception:
-            pass
+        except Exception as e:
+            log.debug("state.json: %s", e)
 
     def save(self):
         try:
@@ -1069,9 +1083,11 @@ class Checker(threading.Thread):
     def check_latest(self, c):
         errs = []
         try:
-            req = urllib.request.Request("https://api.github.com/repos/SagerNet/sing-box/releases?per_page=40",
+            gh = "https://api.github.com/repos/SagerNet/sing-box/releases?per_page=40"
+            _require_http_url(gh)
+            req = urllib.request.Request(gh,  # noqa: S310 — схема проверена
                                          headers={"User-Agent": f"{PRODUCT}/{PANEL_VERSION}", "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 — схема проверена
                 rel = json.load(r)
             st = [x["tag_name"].lstrip("v") for x in rel if not x.get("prerelease") and not x.get("draft")
                   and re.fullmatch(r"v?\d+\.\d+\.\d+", x.get("tag_name", ""))]
@@ -1148,7 +1164,7 @@ def ipmax_reset(conf, st, user=""):
     try:
         r = http_json(url, t.get("token") or "", timeout=10, body={"user": user})
     except Exception as e:
-        raise RuntimeError(http_err(e))
+        raise RuntimeError(http_err(e)) from e
     with st.lock:
         st.traffic["ts"] = 0
     n = (r or {}).get("reset", 0)
@@ -1367,8 +1383,9 @@ def job_restart(job, c):
 
 
 def download(url, dst, timeout=300):
-    req = urllib.request.Request(url, headers={"User-Agent": f"{PRODUCT}/{PANEL_VERSION}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r, open(dst + ".part", "wb") as f:
+    _require_http_url(url)
+    req = urllib.request.Request(url, headers={"User-Agent": f"{PRODUCT}/{PANEL_VERSION}"})  # noqa: S310 — схема проверена
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(dst + ".part", "wb") as f:  # noqa: S310 — схема проверена
         shutil.copyfileobj(r, f)
     with open(dst + ".part", "rb") as f:
         if f.read(7) != b"!<arch>" or os.path.getsize(dst + ".part") < 1 << 20:
@@ -1434,7 +1451,7 @@ def job_sb_update(job, c):
             jlog(job, f"== замена файла {b}")
             try:
                 shutil.copy2(nb, b + ".sbm-new")
-                os.chmod(b + ".sbm-new", 0o755)
+                os.chmod(b + ".sbm-new", 0o755)  # noqa: S103 — исполняемый бинарник sing-box
                 os.replace(b + ".sbm-new", b)
                 rc, out = 0, ""
             except OSError as e:
@@ -1509,7 +1526,7 @@ def job_os_update(job, c, attach=False):
                 jlog(job, f"!! systemd-run: {out}")
                 return "error"
         else:
-            subprocess.Popen(["/bin/bash", "-c", inner], start_new_session=True, stdin=subprocess.DEVNULL,
+            subprocess.Popen(["/bin/bash", "-c", inner], start_new_session=True, stdin=subprocess.DEVNULL,  # noqa: S603 — локальный upgrade.sh
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         jlog(job, f"Запущено в фоне (служба {UPG_UNIT}, журнал {UPG_LOG}). Перезапуск панели его не прерывает.")
     head = list(job["log"])
@@ -1705,7 +1722,7 @@ def link_host(c):
 
 def nginx_host_for_port(port):
     try:
-        for f, text in nginx_conf_files():
+        for _f, text in nginx_conf_files():
             m = mask_nginx(text)
             for s, e in server_blocks(m):
                 b = m[s:e]
@@ -1714,8 +1731,8 @@ def nginx_host_for_port(port):
                     names = [n for n in names if DOMAIN_RE.match(n)]
                     if names:
                         return names[0]
-    except Exception:
-        pass
+    except Exception as e:
+        log.debug("nginx_host_for_port: %s", e)
     return ""
 
 
@@ -2208,7 +2225,7 @@ def tr(lang, key, **kw):
     if kw:
         try:
             s = s.format(**kw)
-        except Exception:
+        except Exception:  # noqa: S110 — битый плейсхолдер i18n: оставляем сырую строку
             pass
     return s
 
@@ -2227,8 +2244,8 @@ def parse_lang(handler):
         v = open(p, encoding="utf-8").read().strip()
         if v in LANGS:
             return v
-    except Exception:
-        pass
+    except Exception as e:
+        log.debug("ui_lang: %s", e)
     return "ru"
 
 
@@ -2442,7 +2459,7 @@ def accounts_card(bp, c, csrf):
 def domain_card(c):
     dom = c["domain"]
     listen_host = (c.get("listen") or "").rsplit(":", 1)[0]
-    standalone = listen_host in ("0.0.0.0", "::", "") or listen_host.startswith("0.0.0.0")
+    standalone = listen_host in ("0.0.0.0", "::", "") or listen_host.startswith("0.0.0.0")  # noqa: S104 — сравнение listen, не bind
     if not c["nginx_managed"]:
         if standalone or not dom:
             port = (c.get("listen") or "").rsplit(":", 1)[-1]
@@ -2915,7 +2932,7 @@ def make_handler(conf, st, sessions, checker, nt):
                     if name not in conf.get()["accounts"]:
                         self.flash(sess, "bad", f"Учётной записи «{name}» нет.")
                         return self.redirect("/settings#accounts")
-                    h = hash_pw(get_start_pw(c))
+                    h = hash_pw(get_start_pw(conf.get()))
 
                     def upd(x):
                         x["accounts"][name].update(hash=h, default=True)

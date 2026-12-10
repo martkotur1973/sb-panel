@@ -190,7 +190,7 @@ START_PASSWORD="${SBM_START_PASSWORD:-}"
 # Нет переменной и нет терминала → понятная ошибка вместо бесконечного цикла «пароль не может быть пустым».
 if [ -z "$START_PASSWORD" ] && { [ "$NONINTERACTIVE" = 1 ] || ! have_tty; }; then
   echo "!! $(L "стартовый пароль не задан, а терминала для ввода нет. Задайте SBM_START_PASSWORD, например:" "start password is not set and there is no terminal to ask for it. Set SBM_START_PASSWORD, for example:")"
-  echo "   curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.2/install-remote.sh | sudo SBM_START_PASSWORD='<пароль ≥6>' bash"
+  echo "   curl -fsSL https://raw.githubusercontent.com/martkotur1973/sb-panel/v1.0.3/install-remote.sh | sudo SBM_START_PASSWORD='<пароль ≥6>' bash"
   echo "   $(L "или запустите установку из распакованной папки: sudo bash install.sh" "or run the installer from the unpacked folder: sudo bash install.sh")"
   exit 1
 fi

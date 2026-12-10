@@ -1,4 +1,4 @@
-# sb-panel 1.0.2 — install and operations
+# sb-panel 1.0.3 — install and operations
 
 · [Русский](INSTALL.md)
 

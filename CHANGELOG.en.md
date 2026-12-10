@@ -2,6 +2,11 @@
 
 · [Русский](CHANGELOG.md)
 
+## 1.0.3
+
+- Fixed account password reset to the start password (`/settings/accreset`): it referenced an undefined variable.
+- Local SPEC checks: closed step-1 ruff ignores (except E501/E731/E741), `from __future__ import annotations`, unit tests for pure helpers, `check` runs `tests/`.
+
 ## 1.0.2
 
 - `install.sh` / `install-remote.sh`: prompts (including the start password) are read from `/dev/tty`, so installing via `curl … | sudo bash` no longer loops on “password cannot be empty”. If there is no terminal and `SBM_START_PASSWORD` is not set, it exits with a clear error.
