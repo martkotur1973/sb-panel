@@ -1,4 +1,4 @@
-﻿# sb-panel 1.0.4 — maintenance context
+﻿# sb-panel 1.0.5 — maintenance context
 
 · [Русский](CONTEXT.md)
 

@@ -1,6 +1,11 @@
-# Changelog
+﻿# Changelog
 
 · [Русский](CHANGELOG.md)
+
+## 1.0.5
+
+- Settings: all sections collapse like “Advanced”.
+- Save and Cancel stay fixed at the bottom while scrolling.
 
 ## 1.0.4
 
@@ -33,4 +38,6 @@
 - Interactive `install.sh`: language first (ru/en), access mode nginx/standalone, start password, inbounds from config.
 - Panel UI: Russian / English with a header language switcher.
 - Docs: README / INSTALL / SINGBOX-API / TELEGRAM (RU + EN).
+- `install-remote.sh`, `update.sh`, `uninstall.sh` with language selection.
+DME / INSTALL / SINGBOX-API / TELEGRAM (RU + EN).
 - `install-remote.sh`, `update.sh`, `uninstall.sh` with language selection.

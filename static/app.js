@@ -2,6 +2,10 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const B = document.body.dataset.base || "", CSRF = document.body.dataset.csrf || "", ADMIN = document.body.dataset.role === "admin";
+  if (location.hash) {
+    const anchor = document.querySelector(location.hash);
+    if (anchor && anchor.tagName === "DETAILS") anchor.open = true;
+  }
   window.SBM_LANG = document.body.dataset.lang || "ru";
   const I18N = Object.create(null);
   const T = (k, vars) => {

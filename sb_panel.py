@@ -54,7 +54,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 # Универсальная панель для любого сервера с sing-box.
 # Имя продукта — по файлу или SBM_PRODUCT (совместимость со старыми путями sb-monitor сохранена).
 PRODUCT = os.environ.get("SBM_PRODUCT") or ("sb-panel" if os.path.basename(__file__) == "sb_panel.py" else "sb-monitor")
@@ -2449,11 +2449,11 @@ def accounts_card(bp, c, csrf):
                  f'data-confirm="Сбросить пароль {E(n)} на стартовый {E(get_start_pw(c))}?"><input type="hidden" name="csrf" value="{csrf}">'
                  f'<input type="hidden" name="name" value="{E(n)}"><button class="btn small ghost">↺ Сбросить пароль</button></form></td></tr>')
     rows = rows or '<tr><td colspan="3" class="muted">нет — список берётся из пользователей sing-box</td></tr>'
-    return f"""<section class="card" id="accounts"><h2>Пользователи панели</h2>
+    return f"""<details class="card" id="accounts" open><summary><h2>Пользователи панели</h2></summary>
  <p class="note">Учётные записи создаются из пользователей sing-box: новый пользователь VPN — новая учётная запись со стартовым
   паролем <code>{E(get_start_pw(c))}</code>, удалённый — запись удаляется, заблокированный — вход в панель запрещён. Логин — имя
   пользователя VPN. Пользователь видит в таблице трафика только себя и может сменить пароль («🔑 Пароль»).</p>
- <div class="table-wrap"><table class="plain"><thead><tr><th>Логин</th><th>Состояние</th><th></th></tr></thead><tbody>{rows}</tbody></table></div></section>"""
+ <div class="table-wrap"><table class="plain"><thead><tr><th>Логин</th><th>Состояние</th><th></th></tr></thead><tbody>{rows}</tbody></table></div></details>"""
 
 
 def domain_card(c):
@@ -2463,20 +2463,20 @@ def domain_card(c):
     if not c["nginx_managed"]:
         if standalone or not dom:
             port = (c.get("listen") or "").rsplit(":", 1)[-1]
-            return (f'<section class="card" id="domain"><h2>Адрес входа</h2><p class="note">Автономный режим: '
+            return (f'<details class="card" id="domain" open><summary><h2>Адрес входа</h2></summary><p class="note">Автономный режим: '
                     f'панель слушает <code>{E(c.get("listen") or "")}</code>, без nginx. '
                     f'Откройте <code>http://&lt;IP-сервера&gt;:{E(port)}{E(c["base_path"])}/</code> '
-                    f'из сети, куда разрешён доступ (firewall/UFW). Вход — формой панели.</p></section>')
-        return (f'<section class="card" id="domain"><h2>Адрес входа</h2><p class="note"><a href="https://{E(dom)}{E(c["base_path"])}/">'
+                    f'из сети, куда разрешён доступ (firewall/UFW). Вход — формой панели.</p></details>')
+        return (f'<details class="card" id="domain" open><summary><h2>Адрес входа</h2></summary><p class="note"><a href="https://{E(dom)}{E(c["base_path"])}/">'
                 f'https://{E(dom)}{E(c["base_path"])}/</a> — блок nginx для этого домена настроен вручную, панель его не меняет '
-                f'(добавлен только <code>include {E(NGX_SNIPPET)}</code> для загрузки конфига до 2 МБ).</p></section>')
-    return f"""<section class="card" id="domain"><h2>Домен панели</h2>
+                f'(добавлен только <code>include {E(NGX_SNIPPET)}</code> для загрузки конфига до 2 МБ).</p></details>')
+    return f"""<details class="card" id="domain" open><summary><h2>Домен панели</h2></summary>
  <p class="note">Сейчас: {f'<a href="https://{E(dom)}{E(c["base_path"])}/">https://{E(dom)}{E(c["base_path"])}/</a>' if dom else '<b>не задан</b>'}.
   Панель открывается по пути <code>{E(c['base_path'])}/</code>. Если в nginx уже есть блок server этого домена (с сертификатом) — в него
   добавляется <code>include {E(NGX_SNIPPET)}</code>; если нет — создаётся свой блок и сертификат Let's Encrypt (certbot, DNS Cloudflare).
   Прежний домен отключается. Все файлы nginx сохраняются, затем nginx -t; при ошибке — всё возвращается.</p>
  <div class="domrow"><input id="domain-in" value="{E(dom)}" placeholder="panel.example.com" maxlength="253">
-  <button type="button" class="btn primary small" id="domain-btn">Применить домен</button></div></section>"""
+  <button type="button" class="btn primary small" id="domain-btn">Применить домен</button></div></details>"""
 
 
 def settings_body(bp, sess, c, clash_list, ckr):
@@ -2518,7 +2518,7 @@ def settings_body(bp, sess, c, clash_list, ckr):
 
 <form method="post" action="{bp}/settings" class="settings" autocomplete="off">
 <input type="hidden" name="csrf" value="{csrf}">
-<section class="card"><h2>Администратор</h2>
+<details class="card" open><summary><h2>Администратор</h2></summary>
  <p class="note">Постоянная запись, не зависит от пользователей sing-box. Пароль: пустое поле — не менять; после смены другие сеансы
   администратора завершаются.</p>
  <div class="row2">
@@ -2527,12 +2527,12 @@ def settings_body(bp, sess, c, clash_list, ckr):
  </div>
  <label class="mt">Стартовый пароль пользователей панели <small>для новых учёток из sing-box; пусто — не менять</small>
   <input name="start_password" type="password" autocomplete="new-password" maxlength="128" placeholder="задан при установке"></label>
-</section>
+</details>
 
-
-<section class="card" id="telegram"><div class="card-h"><h2>Уведомления в Telegram</h2>
- <button class="btn small ghost" form="f-tgchats" title="Показать чаты, которые писали боту (getUpdates)">🔎 Найти chat_id</button>
- <button class="btn small ghost" form="f-tgtest" title="Отправить пробное сообщение с сохранёнными настройками">✉ Проверить</button></div>
+<details class="card" id="telegram" open><summary><h2>Уведомления в Telegram</h2></summary>
+ <div class="card-h"><span></span>
+ <button type="submit" class="btn small ghost" form="f-tgchats" title="Показать чаты, которые писали боту (getUpdates)">🔎 Найти chat_id</button>
+ <button type="submit" class="btn small ghost" form="f-tgtest" title="Отправить пробное сообщение с сохранёнными настройками">✉ Проверить</button></div>
  <p class="note">Как создать бота и узнать chat_id — TELEGRAM.md. Коротко: @BotFather → /newbot → токен сюда → «Сохранить» →
   напишите боту (в группе — <code>/start@имя_бота</code>) → «🔎 Найти chat_id» → впишите id → «Сохранить» → «✉ Проверить».</p>
  <label class="chk"><input type="checkbox" name="tg_enabled"{' checked' if tg.get('enabled') else ''}><span>Отправлять уведомления</span></label>
@@ -2543,9 +2543,9 @@ def settings_body(bp, sess, c, clash_list, ckr):
   <label>Тема группы (message_thread_id) <small>необязательно</small><input name="tg_thread" value="{E(tg.get('thread_id', ''))}" maxlength="12"></label>
  </div>
  <div class="chk-grid">{ev_html}</div>
- <p class="note">Сообщения за 3 с склеиваются в одно; при недоступности Telegram повтор до 30 мин. «Проверить» — после сохранения.</p></section>
+ <p class="note">Сообщения за 3 с склеиваются в одно; при недоступности Telegram повтор до 30 мин. «Проверить» — после сохранения.</p></details>
 
-<section class="card" id="inbounds"><h2>Пользователи VPN: inbound'ы</h2>
+<details class="card" id="inbounds" open><summary><h2>Пользователи VPN: inbound'ы</h2></summary>
  <p class="note">В каких inbound'ах создавать и удалять пользователей на странице «Пользователи VPN».</p>
  <div class="chk-grid">{ib_html or '<span class="muted">конфиг sing-box не читается</span>'}</div>
  <div class="row2 mt">
@@ -2553,9 +2553,9 @@ def settings_body(bp, sess, c, clash_list, ckr):
   <label>Порт в ссылках<input name="link_port" type="number" min="1" max="65535" value="{E(c['links'].get('port', 443))}"></label>
   <label>Папка копий конфига<input name="backup_dir" value="{E(c['backup'].get('dir', ''))}" placeholder="/root/sing-box-backup" maxlength="200"></label>
   <label>Сколько копий хранить<input name="backup_keep" type="number" min="1" max="500" value="{E(c['backup'].get('keep', 30))}"></label>
- </div></section>
+ </div></details>
 
-<section class="card"><h2>Интервалы</h2>
+<details class="card" open><summary><h2>Интервалы</h2></summary>
  <div class="row3">
   <label>Службы ({E(', '.join(c['services']))}), с<input name="int_services" type="number" min="10" max="86400" value="{iv['services']}"></label>
   <label>Outbound'ы (clash_api), с<input name="int_clash" type="number" min="10" max="86400" value="{iv['clash']}"></label>
@@ -2563,13 +2563,14 @@ def settings_body(bp, sess, c, clash_list, ckr):
   <label>Обновления Linux (apt-get update), ч<input name="int_apt" type="number" min="1" max="168" value="{iv['apt_hours']}"></label>
   <label>Новая версия sing-box, ч<input name="int_latest" type="number" min="1" max="168" value="{iv['latest_hours']}"></label>
   <label>Трафик в таблице, с<input name="int_traffic" type="number" min="5" max="3600" value="{tc['cache_sec']}"></label>
- </div></section>
+ </div></details>
 
-<section class="card" id="outbounds"><div class="card-h"><h2>Outbounds для мониторинга</h2>
- <button class="btn small ghost" form="f-obs">↻ Обновить список</button></div>
+<details class="card" id="outbounds" open><summary><h2>Outbounds для мониторинга</h2></summary>
+ <div class="card-h"><span></span>
+ <button type="submit" class="btn small ghost" form="f-obs">↻ Обновить список</button></div>
  <div class="radio-row"><label class="chk"><input type="radio" name="mon_mode" value="all"{' checked' if mon is None else ''}><span>Все из clash_api</span></label>
   <label class="chk"><input type="radio" name="mon_mode" value="sel"{'' if mon is None else ' checked'}><span>Только отмеченные</span></label></div>
- {ob_html}</section>
+ {ob_html}</details>
 
 <details class="card"><summary><h2>Дополнительно</h2></summary>
  <div class="row2">
