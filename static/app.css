@@ -116,6 +116,8 @@ th.sort:hover,th.sort:focus{color:var(--text);outline:none}
 th.sort.asc,th.sort.desc{color:var(--acc)}
 th small{display:block;font-size:11px;opacity:.75;font-weight:400}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.traffic th.num,table.traffic td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.traffic td.num .conn,table.traffic td.num > span{display:inline-block;min-width:1.5ch;text-align:right}
 th.c,td.c{text-align:center}
 tbody tr:hover td{background:#ffffff05}
 tfoot td{font-weight:650;border-bottom:none;border-top:2px solid var(--line)}
@@ -124,8 +126,6 @@ td.uname{font-weight:550}
 .conn.on-t{color:#4ade80;font-weight:600}
 .conn.muted{font-size:12px}
 .ipmulti{color:#fbbf24;font-weight:650}
-.ipx{margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer}
-.ipx:hover{border-color:var(--warn);color:#fbbf24}
 .on,.off{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;vertical-align:1px}
 .on{background:var(--ok);box-shadow:0 0 0 3px #22c55e22}.off{background:#475569}
 .note{color:var(--muted);font-size:12.5px;margin:10px 0 0}

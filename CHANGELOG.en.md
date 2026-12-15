@@ -2,6 +2,11 @@
 
 · [Русский](CHANGELOG.md)
 
+## 1.0.4
+
+- Traffic table: right-align the Connections, IP now, and IP max columns.
+- Removed per-row “reset IP max” buttons; the admin bulk reset remains.
+
 ## 1.0.3
 
 - Fixed account password reset to the start password (`/settings/accreset`): it referenced an undefined variable.

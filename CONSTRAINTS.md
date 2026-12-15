@@ -1,4 +1,4 @@
-# Ограничения sb-panel 1.0.3
+﻿# Ограничения sb-panel 1.0.4
 
 · [English](CONSTRAINTS.en.md)
 

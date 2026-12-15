@@ -262,7 +262,6 @@
     const ths = document.querySelectorAll("table.traffic thead th.per");
     const periods = T("js.periods") || ["Day","Week","Month","Year"];
     P.forEach((p, i) => { ths[i].innerHTML = '<span class="sl">' + periods[i] + "</span>" + (pl[p] ? `<small>${esc(String(pl[p]).replace(/^(сутки|неделя|месяц|год|day|week|month|year)\s*/i, ""))}</small>` : ""); });
-    const admin = document.querySelector("table.traffic").dataset.admin;
     if (!t.users.length) {
       $("users").innerHTML = '<tr><td colspan="9" class="muted">' + T("js.no_users") + '</td></tr>';
       $("utotal").innerHTML = "";
@@ -275,7 +274,6 @@
         else {
           ipn = u.ips_now ? `<span class="${u.ips_now > 1 ? "ipmulti" : ""}">${u.ips_now}</span>` : '<span class="muted">0</span>';
           ipm = u.ips_max ? `<span class="${u.ips_max > 1 ? "ipmulti" : ""}" title="${esc(T("js.fixed_at") + ts(u.ips_max_at))}">${u.ips_max}</span>` : '<span class="muted">0</span>';
-          if (admin && u.ips_max) ipm += `<form method="post" action="${esc(B)}/ipmax/reset" class="inline" data-confirm="${esc(T("js.reset_ip_one", {n: u.name}))}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="user" value="${esc(u.name)}"><button class="ipx" title="${esc(T("js.reset_max"))}">↺</button></form>`;
         }
         return `<tr><td class="uname">${st}${esc(u.name)}</td><td class="ib">${esc(u.inbounds.join(", "))}</td><td class="num">${conn}</td><td class="num">${ipn}</td><td class="num">${ipm}</td>` +
           P.map((p) => `<td class="num">${bytes(u[p])}</td>`).join("") + "</tr>";
