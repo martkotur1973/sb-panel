@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 
 import grpc
@@ -92,7 +93,8 @@ def _build_messages():
     if hasattr(message_factory, "GetMessageClass"):          # protobuf 4.21+
         get_cls = message_factory.GetMessageClass
     else:                                                    # protobuf 3.x (Debian 11/12, Ubuntu 22.04)
-        get_cls = message_factory.MessageFactory(pool).GetPrototype
+        proto = "GetPrototype"
+        get_cls = getattr(message_factory.MessageFactory(pool), proto)
     return {d.name: get_cls(d)
             for d in (pool.FindMessageTypeByName(f"{PKG}.{m.name}") for m in fdp.message_type)}
 
@@ -104,7 +106,7 @@ _ser = lambda m: m.SerializeToString()
 class APIClient:
     def __init__(self, addr, secret=None):
         self.addr = addr
-        self.metadata = [("authorization", f"Bearer {secret}")] if secret else None
+        self.metadata = (("authorization", f"Bearer {secret}"),) if secret else None
         self.channel = grpc.insecure_channel(addr, options=[
             ("grpc.keepalive_time_ms", 30000), ("grpc.keepalive_timeout_ms", 10000)])
         self._sub = self.channel.unary_stream(
@@ -115,7 +117,7 @@ class APIClient:
             response_deserializer=M["StartedAt"].FromString)
 
     def started_at(self):
-        return self._started(M["Empty"](), timeout=5, metadata=self.metadata).startedAt
+        return cast(Any, self._started(M["Empty"](), timeout=5, metadata=self.metadata)).startedAt
 
     def subscribe(self, interval_s=1.0):
         req = M["SubscribeConnectionsRequest"](interval=int(interval_s * 1e9))  # наносекунды
@@ -699,7 +701,7 @@ load();setInterval(load,3000);
 
 def make_handler(store, coll, token):
     class H(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def _send(self, code, body, ctype):
@@ -868,9 +870,10 @@ def cmd_watch(a):
     names = {EV_NEW: "NEW", EV_UPDATE: "UPD", EV_CLOSED: "CLOSE"}
     print(f"sing-box запущен: {dt.datetime.fromtimestamp(c.started_at() / 1000)}")
     for batch in c.subscribe(a.interval):
-        if batch.reset:
-            print(f"--- снимок: {len(batch.events)} соединений ---")
-        for ev in batch.events:
+        batch_msg = cast(Any, batch)
+        if batch_msg.reset:
+            print(f"--- снимок: {len(batch_msg.events)} соединений ---")
+        for ev in batch_msg.events:
             cn = ev.connection
             if ev.type == EV_UPDATE:
                 print(f"UPD   {ev.id[:8]} +{ev.uplinkDelta}↑ +{ev.downlinkDelta}↓")
@@ -882,7 +885,7 @@ def cmd_watch(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="sb-traffic", description=__doc__.split("\n\n")[0])
+    p = argparse.ArgumentParser(prog="sb-traffic", description=(__doc__ or "").split("\n\n")[0])
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="cmd", required=True)

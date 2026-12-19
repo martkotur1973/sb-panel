@@ -53,8 +53,9 @@ import urllib.parse
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Optional, Tuple
 
-VERSION = "1.0.5"
+VERSION = "1.0.6"
 # Универсальная панель для любого сервера с sing-box.
 # Имя продукта — по файлу или SBM_PRODUCT (совместимость со старыми путями sb-monitor сохранена).
 PRODUCT = os.environ.get("SBM_PRODUCT") or ("sb-panel" if os.path.basename(__file__) == "sb_panel.py" else "sb-monitor")
@@ -248,7 +249,10 @@ class Conf:
 
     def get(self):
         with self.lock:
-            return copy.deepcopy(self.data)
+            data = self.data
+            if data is None:
+                raise RuntimeError("конфиг панели не загружен")
+            return copy.deepcopy(data)
 
     def save(self, c):
         errs = validate_conf(c)
@@ -520,7 +524,8 @@ def _edit_one(text, tag, op, arg):
         us = jget(ib, "users")
         if us is None:
             raise ValueError(f"у inbound «{tag}» нет списка users")
-        base_ind = re.match(r"[ \t]*", text[_line_start(masked, us["s"]):]).group(0)
+        m_ind = re.match(r"[ \t]*", text[_line_start(masked, us["s"]):])
+        base_ind = m_ind.group(0) if m_ind is not None else ""
         items = us["items"]
         ind = base_ind + "  "
         if items:
@@ -697,6 +702,12 @@ def sb_version(binary=None):
 def ver_key(v):
     m = re.match(r"v?(\d+)\.(\d+)\.(\d+)(\S*)", str(v or "").strip())
     return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if m.group(4) else 1) if m else None
+
+
+def ver_sort_key(v):
+    """Ключ для max(): неразобранная версия считается нулевой, сравнение остаётся определённым."""
+    k = ver_key(v)
+    return k if k is not None else (0, 0, 0, 0)
 
 
 def check_args(c, path=None, binary=None):
@@ -1093,10 +1104,11 @@ class Checker(threading.Thread):
                   and re.fullmatch(r"v?\d+\.\d+\.\d+", x.get("tag_name", ""))]
             if not st:
                 raise RuntimeError("стабильных релизов не найдено")
-            ver = max(st, key=ver_key)
+            ver = max(st, key=ver_sort_key)
             self.st.latest = {"t": int(time.time()), "ver": ver, "err": ""}
             cur = sb_version()
-            if ver_key(cur) and ver_key(ver) > ver_key(cur) and self.st.notified.get("sb") != ver:
+            vk_cur, vk_ver = ver_key(cur), ver_key(ver)
+            if vk_cur is not None and vk_ver is not None and vk_ver > vk_cur and self.st.notified.get("sb") != ver:
                 self.st.nt.notify("updates", f"⬆ Вышла стабильная версия sing-box {ver} (установлена {cur})")
                 self.st.notified["sb"] = ver
             self.st.save()
@@ -1297,7 +1309,13 @@ class Jobs:
     def __init__(self):
         self.lock = threading.Lock()
         self.job = None
-        self.ctx = None              # (conf, st, checker, notifier)
+        self.ctx: Optional[Tuple[Any, Any, Any, Any]] = None  # (conf, st, checker, notifier)
+
+    def bound_ctx(self):
+        ctx = self.ctx
+        if ctx is None:
+            raise RuntimeError("контекст действий не задан")
+        return ctx
 
     def busy(self):
         with self.lock:
@@ -1314,7 +1332,7 @@ class Jobs:
         return True, ""
 
     def _run(self, job, fn, args):
-        conf, st, checker, nt = self.ctx
+        conf, st, checker, nt = self.bound_ctx()
         c = conf.get()
         log.info("действие: %s (%s)", job["title"], job["who"])
         try:
@@ -1395,7 +1413,7 @@ def download(url, dst, timeout=300):
 
 
 def job_sb_update(job, c):
-    conf, st, checker, nt = JOBS.ctx
+    conf, st, checker, nt = JOBS.bound_ctx()
     jlog(job, "== последняя стабильная версия sing-box")
     checker.check_latest(c)
     lat, cur = (st.latest or {}).get("ver"), sb_version()
@@ -1403,7 +1421,8 @@ def job_sb_update(job, c):
         jlog(job, "!! не удалось узнать версию: " + (st.latest or {}).get("err", ""))
         return "error"
     jlog(job, f"установлена {cur or 'нет'}, последняя стабильная {lat}")
-    if cur and ver_key(cur) and ver_key(cur) >= ver_key(lat):
+    vk_cur, vk_lat = ver_key(cur), ver_key(lat)
+    if cur and vk_cur is not None and vk_lat is not None and vk_cur >= vk_lat:
         jlog(job, "Обновление не требуется.")
         return "ok"
     da = run(["dpkg", "--print-architecture"], 10)[1].strip() if shutil.which("dpkg") else ""
@@ -1505,7 +1524,7 @@ exit 0
 
 
 def job_os_update(job, c, attach=False):
-    conf, st, checker, nt = JOBS.ctx
+    conf, st, checker, nt = JOBS.bound_ctx()
     rcf = UPG_LOG + ".rc"
     if not attach:
         if not shutil.which("apt-get"):
@@ -1561,7 +1580,7 @@ def job_os_update(job, c, attach=False):
 
 
 def job_refresh(job, c):
-    conf, st, checker, nt = JOBS.ctx
+    conf, st, checker, nt = JOBS.bound_ctx()
     jlog(job, "== последняя стабильная версия sing-box")
     checker.check_latest(c)
     lt = st.latest or {}
@@ -1584,7 +1603,7 @@ def job_refresh(job, c):
 
 def apply_config(job, c, data, what, why=""):
     """Новый конфиг: sing-box check → копия прежнего → установка → перезапуск; не запустился — возврат прежнего."""
-    conf = JOBS.ctx[0]
+    conf = JOBS.bound_ctx()[0]
     p = c["singbox_config"]
     if os.path.isdir(p) or check_args(c, p + ".x") is None:
         jlog(job, "!! конфиг задан каталогом (-C) — изменение отдельного файла не поддерживается")
@@ -2114,7 +2133,7 @@ def ensure_upload_location(log_fn, c):
 
 
 def job_domain(job, c, domain):
-    conf = JOBS.ctx[0]
+    conf = JOBS.bound_ctx()[0]
     ok, msg = set_domain(lambda t: jlog(job, t), c, domain)
     jlog(job, ("Готово: " if ok else "!! ") + msg)
     if ok:
@@ -2629,7 +2648,8 @@ def build_status(conf, st, sess):
                "last_seen": num(t.get("last_seen")) or None, "ips_now": num(t.get("ips_now")), "ips_max": num(t.get("ips_max")),
                "ips_max_at": num(t.get("ips_max_at")) or None}
         for p in totals:
-            v = num((t.get(p) if isinstance(t.get(p), dict) else {}).get(direction))
+            tp = t.get(p)
+            v = num((tp if isinstance(tp, dict) else {}).get(direction))
             row[p] = v
             totals[p] += v
         users.append(row)
@@ -2643,12 +2663,13 @@ def build_status(conf, st, sess):
         info = copy.deepcopy(st.info) or {}
     lt = st.latest or {}
     cur = info.get("sbver", "")
+    vk_cur, vk_lt = ver_key(cur), ver_key(lt.get("ver"))
     out = {
         "version": PANEL_VERSION, "title": c["title"], "now": int(time.time()), "role": sess["role"],
         "services": services, "services_interval": c["intervals"]["services"],
         "clash": {**clash, "interval": c["intervals"]["clash"]}, "outbounds": obs, "problems": problems, "resolved": resolved,
         "info": info, "info_interval": c["intervals"]["info"], "apt": st.apt or {}, "apt_hours": c["intervals"]["apt_hours"],
-        "latest": lt, "sb_newer": bool(lt.get("ver") and ver_key(cur) and ver_key(lt["ver"]) > ver_key(cur)),
+        "latest": lt, "sb_newer": bool(lt.get("ver") and vk_cur is not None and vk_lt is not None and vk_lt > vk_cur),
         "traffic": {"ok": tr.get("ok"), "error": tr.get("error"), "direction": direction, "direction_ru": DIR_RU[direction], "refresh": c["traffic"]["cache_sec"],
                     "periods": tdata.get("periods") or {}, "users": users, "totals": totals, "updated": int(tr.get("ts") or 0),
                     "users_updated": c["users_updated"],
@@ -2677,8 +2698,8 @@ def make_handler(conf, st, sessions, checker, nt):
         sys_version = ""
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, fmt, *a):
-            log.debug("%s %s", self.client_ip(), fmt % a)
+        def log_message(self, format, *a):
+            log.debug("%s %s", self.client_ip(), format % a)
 
         @property
         def bp(self):
@@ -3202,7 +3223,7 @@ def cmd_serve():
     host, _, port = c["listen"].rpartition(":")
     srv = ThreadingHTTPServer((host.strip("[]"), int(port)), make_handler(conf, st, Sessions(), checker, nt))
     srv.daemon_threads = True
-    srv.handle_error = lambda req, addr: log.debug("соединение %s: %s", addr, sys.exc_info()[1])
+    srv.handle_error = lambda request, client_address: log.debug("соединение %s: %s", client_address, sys.exc_info()[1])
     log.info("%s %s: http://%s%s/ · конфиг %s · домен %s", PRODUCT, PANEL_VERSION, c["listen"], c["base_path"], CONF_PATH, c["domain"] or "не задан")
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     try:
@@ -3271,15 +3292,17 @@ def cmd_init():
         c["managed_inbounds"] = [x.strip() for x in raw.split(",") if x.strip()] if raw else []
     if env("SBM_LINKS_HOST"):
         c.setdefault("links", DEFAULTS["links"].copy())["host"] = env("SBM_LINKS_HOST")
-    if env("SBM_LINKS_PORT"):
+    links_port = env("SBM_LINKS_PORT")
+    if links_port:
         try:
-            c.setdefault("links", DEFAULTS["links"].copy())["port"] = int(env("SBM_LINKS_PORT"))
+            c.setdefault("links", DEFAULTS["links"].copy())["port"] = int(links_port)
         except ValueError:
             pass
     if env("SBM_BACKUP_DIR"):
         c.setdefault("backup", DEFAULTS["backup"].copy())["dir"] = env("SBM_BACKUP_DIR")
-    if env("SBM_SERVICES"):
-        c["services"] = [x.strip() for x in env("SBM_SERVICES").split(",") if x.strip()]
+    services = env("SBM_SERVICES")
+    if services:
+        c["services"] = [x.strip() for x in services.split(",") if x.strip()]
     # access_mode: nginx | standalone (автономно)
     am = (env("SBM_ACCESS_MODE") or "").strip().lower()
     if am in ("standalone", "direct", "auto", "autonomous"):
