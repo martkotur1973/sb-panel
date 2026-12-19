@@ -2,6 +2,13 @@
 
 · [Русский](CHANGELOG.md)
 
+## 1.0.6
+
+- Based on 1.0.5. Handle unrecognized sing-box versions, missing traffic counters and uninitialized jobs.
+- sb-traffic: support both legacy and current protobuf APIs, pass gRPC metadata as a tuple and allow the CLI to run without docstrings.
+- No configuration or UI changes. Update: `sudo bash update.sh`; roll back: `sudo bash update.sh --rollback`.
+- Checked locally with Python tests, Ruff, ShellCheck and type checking. Production installation and live gRPC were not tested.
+
 ## 1.0.5
 
 - Settings: all sections collapse like “Advanced”.
