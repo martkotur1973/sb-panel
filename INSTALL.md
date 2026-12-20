@@ -1,4 +1,4 @@
-﻿# sb-panel 1.0.6 — установка и эксплуатация
+# sb-panel 1.0.7 — установка и эксплуатация
 
 · [English](INSTALL.en.md)
 
@@ -17,7 +17,7 @@ sudo bash install.sh
 1. Спрашивает **режим доступа**:
    - **nginx** — `127.0.0.1:порт`, снаружи HTTPS; дальше — `base_path`, домен, сам ли настраивать nginx;
    - **автономно** — `0.0.0.0:порт` без nginx, службы: только `sing-box`.
-2. Копирует код в `/opt/sb-panel`, создаёт `/etc/sb-panel/config.json` (600) и службу `sb-panel`.
+2. Копирует код в `/opt/sb-panel`, создаёт `/etc/sb-panel/config.json` (600), каталог `/var/lib/sb-panel` (`root:root`, `0700`) с проверкой пробной записи, и службу `sb-panel`.
 3. **Inbound’ы** читает из конфига sing-box; Enter — все найденные.
 4. Запрашивает **стартовый пароль** пользователей панели.
 5. Ставит **sb-traffic**, если в конфиге есть `services[].type=api`.
@@ -103,5 +103,6 @@ sudo bash sb-traffic/install-sb-traffic.sh
 | Загрузка конфига 413 | `nginx-refresh` или `client_max_body_size 4m` для `/api/config` |
 | Все как 127.0.0.1 | `real_ip_header proxy_protocol` + `set_real_ip_from` |
 | Ссылка не подключается | `links.host` и path/serviceName vs nginx |
+| Предупреждение о `state.json` / сбой install или update | `chown root:root /var/lib/sb-panel && chmod 700 /var/lib/sb-panel`; повторите `update.sh` |
 
 См. также [docs/SINGBOX-API.md](docs/SINGBOX-API.md).

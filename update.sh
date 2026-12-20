@@ -73,7 +73,12 @@ ls -1d $B/*/ 2>/dev/null | sort | head -n -10 | xargs -r rm -rf
 echo "   $(L "копия" "backup"): $D"
 trap 'echo "!! $(L "ошибка — откат" "error — rollback")"; restore "$D"; exit 1' ERR
 
-install -d -m 755 "$APP/static"; install -d -m 700 "$STATE" /etc/sb-panel
+[[ ! -L "$STATE" ]] || { echo "!! $STATE: $(L 'символическая ссылка' 'symbolic link')"; exit 1; }
+install -d -m 755 "$APP/static"; install -d -m 700 -o root -g root "$STATE" /etc/sb-panel
+if ! python3 -c 'import sb_panel; sb_panel.check_state_storage()'; then
+  echo "!! $STATE: $(L 'проверьте права и свободное место' 'check permissions and free space')"
+  false
+fi
 install -m 755 sb_panel.py "$APP/"
 install -m 644 static/app.js static/app.css "$APP/static/"
 [ -f static/i18n.json ] && install -m 644 static/i18n.json "$APP/static/"

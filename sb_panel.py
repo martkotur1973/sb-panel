@@ -47,6 +47,7 @@ import socket
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -55,7 +56,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional, Tuple
 
-VERSION = "1.0.6"
+VERSION = "1.0.7"
 # Универсальная панель для любого сервера с sing-box.
 # Имя продукта — по файлу или SBM_PRODUCT (совместимость со старыми путями sb-monitor сохранена).
 PRODUCT = os.environ.get("SBM_PRODUCT") or ("sb-panel" if os.path.basename(__file__) == "sb_panel.py" else "sb-monitor")
@@ -720,16 +721,102 @@ def check_args(c, path=None, binary=None):
     return args
 
 
+_PREP_ERRORS = {
+    "state_unavailable": "Нет доступа к каталогу состояния",
+    "state_io": "Ошибка записи в каталог состояния",
+}
+_CFGCHECK_HIDDEN = "Вывод проверки скрыт"
+_CFGCHECK_FAILED = "Проверка конфига не выполнена"
+_STATE_DIR_MSG = "Каталог состояния недоступен"
+_STATE_LOG_LOCK = threading.Lock()
+_STATE_LOG = {}
+
+
+def fs_error_text(e, path=None):
+    """Путь, тип ошибки и errno — без содержимого файлов и секретов."""
+    path = path or getattr(e, "filename", None) or STATE_DIR
+    errno = getattr(e, "errno", None)
+    extra = f", errno {errno}" if errno is not None else ""
+    return f"{path}: {type(e).__name__}{extra}"
+
+
+def state_dir_problem_msg():
+    return _STATE_DIR_MSG
+
+
+def cfgcheck_prep_error(e):
+    """Ошибка доступа к каталогу состояния → (текст, код cfgcheck.error)."""
+    code = "state_unavailable" if isinstance(e, PermissionError) else "state_io"
+    return _PREP_ERRORS[code], code
+
+
+def cfgcheck_error_code(text):
+    return next((key for key, msg in _PREP_ERRORS.items() if msg == text), None)
+
+
+def cfgcheck_safe_text(text, raw=None):
+    """Текст проверки без сырого конфига."""
+    t = text if isinstance(text, str) else ""
+    ts, raw_s = t.strip(), raw.strip() if isinstance(raw, str) else ""
+    if raw_s and ts and (ts == raw_s or (len(raw_s) >= 32 and raw_s in ts)
+                         or (len(ts) >= 32 and ts[:1] in "{[" and ts in raw_s)):
+        return _CFGCHECK_HIDDEN
+    if ts[:1] in "{[" and len(ts) >= 32 and ('"inbounds"' in ts or '"outbounds"' in ts):
+        return _CFGCHECK_HIDDEN
+    return t[-1500:]
+
+
+def check_state_storage(path="/var/lib/sb-panel"):
+    """Installer preflight: validate the actual service directory, not an inherited SBM_STATE."""
+    s = os.lstat(path)
+    if s.st_uid or s.st_gid or s.st_mode != 0o40700:
+        raise PermissionError(f"{path}: expected root:root 0700")
+    probe_state_write(path)
+
+
+def probe_state_write(path):
+    with tempfile.NamedTemporaryFile(dir=path, prefix=".sb-state-") as probe:
+        probe.write(b"x")
+        probe.flush()
+
+
+def probe_state_dir():
+    try:
+        os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+        probe_state_write(STATE_DIR)
+        return None
+    except OSError as e:
+        return e
+
+
+def log_state_error(key, msg, *args, interval=None):
+    """Повтор одинаковой ошибки каталога состояния — не чаще интервала проверки info."""
+    if interval is None:
+        interval = DEFAULTS["intervals"]["info"]
+    now = time.monotonic()
+    with _STATE_LOG_LOCK:
+        if now < _STATE_LOG.get(key, 0):
+            return
+        _STATE_LOG[key] = now + interval
+    log.error(msg, *args)
+
+
 def check_config(c, path=None, binary=None):
-    """sing-box check → (ok, текст, команда); ok=None — проверить нечем."""
-    args = check_args(c, path, binary)
-    if args is None:
-        return None, "precheck_cmd проверяет каталог (-C) — отдельный файл так не проверить", ""
-    cmd = " ".join(shlex.quote(a) for a in args)
-    if not (shutil.which(args[0]) or os.path.exists(args[0])):
-        return None, "sing-box не найден", cmd
-    rc, out = run(args, 90)
-    return rc == 0, (out or "конфиг в порядке") if rc == 0 else (out or f"код {rc}"), cmd
+    """sing-box check → (ok, текст, команда); ok=None — проверить нечем.
+    OSError наружу не выходит. Служба root, единый STATE_DIR, без helper."""
+    try:
+        args = check_args(c, path, binary)
+        if args is None:
+            return None, "precheck_cmd проверяет каталог (-C) — отдельный файл так не проверить", ""
+        cmd = " ".join(shlex.quote(a) for a in args)
+        if not (shutil.which(args[0]) or os.path.exists(args[0])):
+            return None, "sing-box не найден", cmd
+        rc, out = run(args, 90)
+        text = (out or "конфиг в порядке") if rc == 0 else (out or f"код {rc}")
+        return rc == 0, text, cmd
+    except OSError as e:
+        log.warning("проверка конфига: %s", fs_error_text(e, path or c["singbox_config"]))
+        return None, _CFGCHECK_FAILED, ""
 
 
 def service_state(name):
@@ -888,6 +975,9 @@ class State:
         self.apt = None
         self.latest = None
         self.notified = {}            # что уже сообщали: обновления Linux, версия sing-box
+        self.state_error = ""         # короткий текст для администратора; без секретов
+        self._save_failed = False
+        self.info_interval = DEFAULTS["intervals"]["info"]
         self.wake = threading.Event()
         self.force = set()
         self.load()
@@ -900,11 +990,38 @@ class State:
             log.debug("state.json: %s", e)
 
     def save(self):
+        path = os.path.join(STATE_DIR, "state.json")
+        with self.lock:
+            payload = {"apt": copy.deepcopy(self.apt), "latest": copy.deepcopy(self.latest),
+                       "notified": copy.deepcopy(self.notified)}
         try:
-            write_json_atomic(os.path.join(STATE_DIR, "state.json"),
-                              {"apt": self.apt, "latest": self.latest, "notified": self.notified})
+            write_json_atomic(path, payload)
+        except OSError as e:
+            log_state_error(("state.json", type(e).__name__, getattr(e, "errno", None), path),
+                            "state.json: %s", fs_error_text(e, path), interval=self.info_interval)
+            self.note_state_dir_error(save_failed=True)
+            return
         except Exception as e:
-            log.warning("state.json: %s", e)
+            log.warning("state.json: %s", type(e).__name__)
+            return
+        self.clear_state_dir_error(saved=True)
+
+    def note_state_dir_error(self, detail="", save_failed=False):
+        msg = state_dir_problem_msg()
+        with self.lock:
+            self.state_error = msg
+            self._save_failed |= save_failed
+        self.set_problem("state_dir", msg, "bad")
+        if detail:
+            log_state_error(("state_dir", detail), "каталог состояния: %s", detail, interval=self.info_interval)
+
+    def clear_state_dir_error(self, saved=False):
+        with self.lock:
+            if self._save_failed and not saved:
+                return
+            self._save_failed = False
+            self.state_error = ""
+        self.clear_problem("state_dir")
 
     def set_problem(self, key, msg, level="bad"):
         with self.lock:
@@ -1040,32 +1157,71 @@ class Checker(threading.Thread):
 
     def check_info(self, c):
         d = sysinfo()
-        ok, text, cmd = check_config(c)
+        self.st.info_interval = c["intervals"]["info"]
+        ok, chk_text, cmd, cfg_err = None, "", "", None
+        try:
+            ok, chk_text, cmd = check_config(c)
+            if ok is None:
+                cfg_err = cfgcheck_error_code(chk_text)
+        except OSError as e:
+            chk_text, cfg_err = cfgcheck_prep_error(e)
+            ok, cmd = None, ""
+            log_state_error(("check_info", type(e).__name__, getattr(e, "errno", None), STATE_DIR),
+                            "проверка конфига: %s", fs_error_text(e, STATE_DIR), interval=self.st.info_interval)
+        except Exception as e:
+            ok, chk_text, cmd, cfg_err = None, _CFGCHECK_FAILED, "", None
+            log.warning("проверка конфига: %s", type(e).__name__)
         p = c["singbox_config"]
+        raw = None
         try:
             s = os.stat(p)
             cf_ = {"path": p, "exists": True, "size": s.st_size, "mtime": s.st_mtime}
         except OSError:
             cf_ = {"path": p, "exists": False}
         try:
-            if [(u["name"], u["inbounds"]) for u in singbox_users(read_singbox(c["singbox_config"]))] != \
+            with open(p, encoding="utf-8") as source:
+                raw = source.read()
+            if [(u["name"], u["inbounds"]) for u in singbox_users(parse_jsonc(raw))] != \
                     [(u["name"], u.get("inbounds")) for u in c["users"]]:
                 log.info(refresh_users(self.conf))
         except Exception as e:
-            log.warning("список пользователей: %s", e)
-        d.update(t=int(time.time()), sbver=sb_version(), cfgcheck={"ok": ok, "text": text[-1500:], "cmd": cmd, "t": int(time.time())},
-                 config=cf_)
+            log.warning("список пользователей: %s", type(e).__name__)
+        chk_text = cfgcheck_safe_text(chk_text, raw)
+        raw = None
+        st_err = probe_state_dir()
+        try:
+            sbver = sb_version()
+        except Exception as e:
+            sbver = ""
+            log.warning("версия sing-box: %s", type(e).__name__)
+        now = int(time.time())
+        cfgcheck = {"ok": ok, "text": chk_text, "cmd": cmd or "", "t": now}
+        if cfg_err:
+            cfgcheck["error"] = cfg_err
+        d.update(t=now, sbver=sbver, cfgcheck=cfgcheck, config=cf_)
         with self.st.lock:
             self.st.info = d
-        pct = d["disk"]["pct"]
-        if pct >= c["disk_limit"]:
-            self.st.set_problem("disk", f"Мало места на диске: занято {pct:g}% (порог {c['disk_limit']}%), свободно {d['disk']['free_gb']:g} ГБ")
+        if st_err is not None or cfg_err:
+            self.st.note_state_dir_error(fs_error_text(st_err, STATE_DIR) if st_err else "")
         else:
-            self.st.clear_problem("disk")
-        if ok is False:
-            self.st.set_problem("config", "Конфиг sing-box не проходит проверку (sing-box check) — следующий перезапуск не удастся")
-        else:
-            self.st.clear_problem("config")
+            self.st.clear_state_dir_error()
+        log.info("состояние системы обновлено")
+        try:
+            disk = d.get("disk") or {}
+            pct = disk.get("pct")
+            if pct is not None and pct >= c["disk_limit"]:
+                self.st.set_problem("disk", f"Мало места на диске: занято {pct:g}% (порог {c['disk_limit']}%), свободно {disk.get('free_gb', 0):g} ГБ")
+            elif pct is not None:
+                self.st.clear_problem("disk")
+        except Exception as e:
+            log.warning("проверка диска: %s", type(e).__name__)
+        try:
+            if ok is False:
+                self.st.set_problem("config", "Конфиг sing-box не проходит проверку (sing-box check) — следующий перезапуск не удастся")
+            elif ok is True:
+                self.st.clear_problem("config")
+        except Exception as e:
+            log.warning("проблема конфига: %s", type(e).__name__)
 
     def check_apt(self, c, update=True):
         if not shutil.which("apt-get"):
@@ -1593,12 +1749,25 @@ def job_refresh(job, c):
     jlog(job, "== службы, outbound'ы, диск, проверка конфига")
     checker.check_services(c)
     checker.check_clash(c)
-    checker.check_info(c)
-    ck = st.info["cfgcheck"]
-    jlog(job, "конфиг: " + ("в порядке" if ck["ok"] else ck["text"][-300:]))
+    try:
+        checker.check_info(c)
+    except Exception as e:
+        jlog(job, f"!! ошибка проверки состояния: {type(e).__name__}")
+        log.exception("ошибка проверки info")
+        info = None
+    else:
+        with st.lock:
+            info = copy.deepcopy(st.info) if st.info else None
+    ck = (info or {}).get("cfgcheck") if isinstance(info, dict) else None
+    if not isinstance(ck, dict):
+        jlog(job, "!! состояние системы не получено")
+        get_traffic(conf, st, force=True)
+        jlog(job, "Готово: информация обновлена частично")
+        return "warn"
+    jlog(job, "конфиг: " + ("в порядке" if ck.get("ok") else (ck.get("text") or "")[-300:]))
     get_traffic(conf, st, force=True)
     jlog(job, "Готово: информация обновлена")
-    return "warn" if (lt.get("err") and not lt.get("ver")) or a.get("err") or ck["ok"] is False else "ok"
+    return "warn" if (lt.get("err") and not lt.get("ver")) or a.get("err") or ck.get("ok") is False or ck.get("error") else "ok"
 
 
 def apply_config(job, c, data, what, why=""):
@@ -2661,6 +2830,8 @@ def build_status(conf, st, sess):
         resolved = list(st.resolved[:10])
         clash = {k: st.clash.get(k) for k in ("ok", "error", "checked")}
         info = copy.deepcopy(st.info) or {}
+        state_error = st.state_error or ""
+        state_dir_p = copy.deepcopy(st.problems.get("state_dir"))
     lt = st.latest or {}
     cur = info.get("sbver", "")
     vk_cur, vk_lt = ver_key(cur), ver_key(lt.get("ver"))
@@ -2678,7 +2849,12 @@ def build_status(conf, st, sess):
     if not admin:
         out["info"].pop("cfgcheck", None)
         out["info"].pop("config", None)
+        out["info"].pop("state_error", None)
     else:
+        if state_error:
+            out["info"]["state_error"] = state_error
+        elif state_dir_p:
+            out["info"]["state_error"] = state_dir_p.get("msg") or state_dir_problem_msg()
         out["job"] = JOBS.get()
         bl = list_backups(c)
         try:
