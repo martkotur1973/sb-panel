@@ -1,4 +1,4 @@
-﻿# sb-panel 1.0.6 — maintenance context
+# sb-panel 1.0.7 — maintenance context
 
 · [Русский](CONTEXT.md)
 
@@ -7,8 +7,9 @@ Universal monitoring/control panel for sing-box (+ nginx when managed). One Pyth
 ## Architecture
 
 - systemd unit `sb-panel` → `python3 /opt/sb-panel/sb_panel.py serve` (root; listen depends on access mode).
-- Settings: `/etc/sb-panel/config.json`. State: `/var/lib/sb-panel`. UI language file: `/etc/sb-panel/ui_lang`.
-- Checks: systemd, clash_api, disk, `sing-box check`, GitHub version, apt, sb-traffic.
+- Settings: `/etc/sb-panel/config.json`. State: `/var/lib/sb-panel` (`root:root`, mode `0700`; single `state.json`). UI language file: `/etc/sb-panel/ui_lang`.
+- Checks: systemd, clash_api, disk, `sing-box check`, GitHub version, apt, sb-traffic. A failed config check does not hide system status or the sing-box version on the overview; `state.json` write failures surface as admin warnings.
+- Install and update scripts verify state-directory permissions and a test write.
 - Actions (Jobs, one at a time): restart, sb_update, os_update, refresh, upload, restore, user_*, domain.
 - VPN users are edited in the config text with comments preserved; lock uses `#sbm-blocked#`.
 - nginx: when `nginx_managed` — set-domain / snippets / zone limit_req; otherwise nginx-refresh.

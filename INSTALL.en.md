@@ -1,4 +1,4 @@
-﻿# sb-panel 1.0.6 — install and operations
+# sb-panel 1.0.7 — install and operations
 
 · [Русский](INSTALL.md)
 
@@ -17,7 +17,7 @@ The first prompt is **language** (Russian / English). Then the installer:
 1. Asks for **access mode**:
    - **nginx** — `127.0.0.1:port`, HTTPS outside; then `base_path`, domain, whether to manage nginx;
    - **standalone** — `0.0.0.0:port` without nginx; services: `sing-box` only.
-2. Copies code to `/opt/sb-panel`, creates `/etc/sb-panel/config.json` (mode 600) and the `sb-panel` unit.
+2. Copies code to `/opt/sb-panel`, creates `/etc/sb-panel/config.json` (mode 600), `/var/lib/sb-panel` (`root:root`, `0700`) with a test write check, and the `sb-panel` unit.
 3. Reads **inbounds** from the sing-box config (`read_singbox`: tags with `users` or a suitable type); Enter selects all.
 4. Asks for the **user start password** (for new panel accounts from sing-box).
 5. Installs **sb-traffic** if `services[].type=api` is present.
@@ -105,6 +105,7 @@ sudo bash sb-traffic/install-sb-traffic.sh   # if traffic is empty
 | Config upload 413 | `nginx-refresh` or `/api/config` with `client_max_body_size 4m` |
 | All clients appear as 127.0.0.1 | `real_ip_header proxy_protocol` + `set_real_ip_from` |
 | Connection link fails | check `links.host` and path/serviceName vs nginx |
+| `state.json` warning / install or update fails on state dir | `chown root:root /var/lib/sb-panel && chmod 700 /var/lib/sb-panel`; rerun `update.sh` |
 
 ## 8. Dependencies
 

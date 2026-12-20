@@ -1,6 +1,14 @@
-﻿# Changelog
+# Changelog
 
 · [Русский](CHANGELOG.md)
+
+## 1.0.7
+
+- Based on 1.0.6. A failed configuration check no longer hides system status or the sing-box version on the overview.
+- Administrators see warnings when `state.json` cannot be written (previously logged only).
+- `install.sh` and `update.sh` verify `/var/lib/sb-panel` is owned by `root:root` with mode `0700` and perform a test write before proceeding.
+- No changes to the `state.json` layout or configuration schema. Update: `sudo bash update.sh`; roll back: `sudo bash update.sh --rollback`.
+- Local checks: 29 tests, Ruff, basedpyright, ShellCheck, `bash -n`, `node --check`. Linux installation and rollback were not tested.
 
 ## 1.0.6
 
@@ -45,6 +53,4 @@
 - Interactive `install.sh`: language first (ru/en), access mode nginx/standalone, start password, inbounds from config.
 - Panel UI: Russian / English with a header language switcher.
 - Docs: README / INSTALL / SINGBOX-API / TELEGRAM (RU + EN).
-- `install-remote.sh`, `update.sh`, `uninstall.sh` with language selection.
-DME / INSTALL / SINGBOX-API / TELEGRAM (RU + EN).
 - `install-remote.sh`, `update.sh`, `uninstall.sh` with language selection.

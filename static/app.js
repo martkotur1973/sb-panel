@@ -182,8 +182,8 @@
     const i = r.info || {}, lt = r.latest || {}, ck = i.cfgcheck;
     let h = kv(T("js.sb_ver"), esc(i.sbver || "—") + " " + (lt.ver ? (r.sb_newer ? tag(T("js.available") + lt.ver, "pri") : tag(T("js.latest_stable"), "ok"))
       : lt.err ? tag(T("js.not_verified"), "warn", lt.err) : tag(T("js.checking"))) + (lt.t ? `<div class="sub">${esc(T("js.checked") + ago(lt.t, r.now))}</div>` : ""));
-    if (ck) h += kv(T("js.config"), (ck.ok === true ? tag(T("js.check_ok"), "ok") : ck.ok === false ? tag(T("js.error"), "bad") : tag(ck.text, "warn")) +
-      `<div class="sub">${esc(ago(ck.t, r.now))}</div>` + (ck.ok === false ? `<details class="sub"><summary>${esc(T("js.check_out"))}</summary><pre>${esc(ck.cmd + "\n" + ck.text)}</pre></details>` : ""));
+    if (ck) h += kv(T("js.config"), (ck.ok === true ? tag(T("js.check_ok"), "ok") : ck.ok === false ? tag(T("js.error"), "bad") : `<span class="warn-t">${esc(T(ck.text))}</span>`) +
+      `<div class="sub">${esc(ago(ck.t, r.now))}</div>` + (ck.ok === false ? `<details class="sub"><summary>${esc(T("js.check_out"))}</summary><pre>${esc(ck.cmd + "\n" + T(ck.text))}</pre></details>` : ""));
     $("sbinfo").innerHTML = h;
     const ub = $("sbupd");
     if (ub) { ub.textContent = T("js.update_sb") + (r.sb_newer ? T("js.to") + lt.ver : ""); ub.classList.toggle("primary", !!r.sb_newer); }
@@ -207,14 +207,19 @@
   function renderSystem(r) {
     const i = r.info || {}, a = r.apt || {}, d = i.disk || {};
     $("sys-hint").textContent = i.t ? T("js.updated") + ago(i.t, r.now) + " · " + T("js.every") + every(r.info_interval) : "";
-    if (!i.t) return;
+    const warning = i.state_error ? `<div class="warn-t">${esc(T(i.state_error))}</div>` : "";
+    if (!i.t) {
+      $("sysinfo").innerHTML = `<div class="muted">${esc(T("js.state_pending"))}</div>` + warning;
+      $("seclist").textContent = "";
+      return;
+    }
     const cls = d.pct >= 90 ? "bad" : d.pct >= 75 ? "warn" : "";
     let apt;
     if (a.noapt) apt = tag(T("js.no_apt"));
     else if (!a.t) apt = tag(T("js.checking"));
     else apt = (a.sec ? tag(T("js.crit") + a.sec, "bad") : tag(T("js.no_crit"), "ok")) + ` <span class="sub">${T("js.total")}${a.total || 0}</span>` +
       (a.err ? `<div class="sub warn-t">${esc(a.err)}</div>` : "") + `<div class="sub">${esc(T("js.checked") + ago(a.t, r.now))} · ${esc(T("js.every") + r.apt_hours + T("js.h").trim())}</div>`;
-    $("sysinfo").innerHTML =
+    $("sysinfo").innerHTML = warning +
       kv(T("js.disk_free"), `${esc(d.free_gb)} ${T("js.gb")} <span class="sub">${T("js.of")}${esc(d.total_gb)} ${T("js.gb")}${T("js.used")}${esc(d.pct)}%</span><div class="bar"><i class="${cls}" data-w="${Math.min(100, d.pct || 0)}"></i></div>`) +
       kv(T("js.os"), esc(i.os) + `<div class="sub">${T("js.kernel")}${esc(i.kernel)}, ${esc(i.arch)}</div>`) +
       kv(T("js.uptime_ram"), esc(secs(i.uptime)) + `<div class="sub">RAM ${esc(i.ram_pct)}% ${T("js.of")}${esc(i.ram_mb)} ${T("js.mb")}${i.load ? T("js.load") + esc(i.load.join(" ")) : ""}</div>`) +
@@ -229,10 +234,10 @@
     $("pcount").textContent = n ? n : T("js.none");
     $("pcount").className = "count " + (n ? "bad" : "ok");
     $("phint").textContent = n ? T("js.oldest") + dur(r.problems[0].since, r.now) : T("js.all_ok");
-    let h = n ? '<ul class="plist">' + r.problems.map((p) => `<li class="${esc(p.level)}"><span class="dot"></span><span class="pmsg">${esc(p.msg)}</span>
+    let h = n ? '<ul class="plist">' + r.problems.map((p) => `<li class="${esc(p.level)}"><span class="dot"></span><span class="pmsg">${esc(T(p.msg))}</span>
        <span class="ptime" title="с ${esc(ts(p.since))}">${esc(dur(p.since, r.now))}</span></li>`).join("") + "</ul>" : '<div class="muted pad">' + T("js.no_problems") + '</div>';
     if (r.resolved && r.resolved.length) h += '<div class="resolved"><div class="rh">' + T("js.recently_fixed") + '</div><ul>' + r.resolved.map((p) =>
-      `<li><span class="pmsg">${esc(p.msg)}</span><span class="ptime">${esc(ts(p.since))} → ${esc(ts(p.until))}</span></li>`).join("") + "</ul></div>";
+      `<li><span class="pmsg">${esc(T(p.msg))}</span><span class="ptime">${esc(ts(p.since))} → ${esc(ts(p.until))}</span></li>`).join("") + "</ul></div>";
     $("problems").innerHTML = h;
   }
 
@@ -329,7 +334,7 @@
 
   async function boot() {
     try {
-      const r = await fetch(B + "/static/i18n.json", { credentials: "same-origin", cache: "force-cache" });
+      const r = await fetch(B + "/static/i18n.json", { credentials: "same-origin", cache: "no-cache" });
       if (r.ok) {
         const all = await r.json();
         Object.assign(I18N, all[window.SBM_LANG] || all.ru || {});
